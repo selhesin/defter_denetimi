@@ -513,7 +513,6 @@ if yev_df.empty:
     st.error("Yevmiye kaydı bulunamadı. Lütfen geçerli bir Yevmiye (-Y-) XML/ZIP yükleyin.")
     st.stop()
 
-# Muavin, Cari Analiz, Mizan, Bilanço, Gelir Tablosu & Ters Bakiyeler
 muavin_df = yev_df.copy()
 muavin_df["Net_Hareket"] = (muavin_df["Borc"] - muavin_df["Alacak"]).round(2)
 muavin_df = muavin_df.sort_values(["Hesap_Kodu", "Tarih", "Yevmiye_No"]).reset_index(drop=True)
@@ -691,7 +690,7 @@ st.download_button(
     type="primary",
 )
 
-# --- YEVMIYE KAYIT NO SORGULAMA (SADECE İSTENEN KAYIT NO) ---
+# --- YEVMIYE KAYIT NO SORGULAMA (BORÇ & ALACAK TOPLAMLARI DAHİL) ---
 st.markdown("### Yevmiye Kayıt No Sorgulama")
 tum_kayit_nolari = sorted(
     set(str(x).strip() for x in yev_df["Yevmiye_No"] if str(x).strip()),
@@ -716,18 +715,35 @@ if aktif_no:
         st_sayi = len(secili_kayit)
         tb = round(float(secili_kayit["Borc"].sum()), 2)
         ta = round(float(secili_kayit["Alacak"].sum()), 2)
+        fark_tutar = round(tb - ta, 2)
 
         st.success(f"{yk_sayi} Yevmiye Kaydı | {hs_sayi} Hesap | {st_sayi} Satır")
-        st.caption(
-            f"Yevmiye No: {aktif_no} | Toplam Borç: {_tr_fmt(tb, 2)} TL | "
-            f"Toplam Alacak: {_tr_fmt(ta, 2)} TL | Fark: {_tr_fmt(round(tb - ta, 2), 2)} TL"
-        )
+
+        k_m1, k_m2, k_m3 = st.columns(3)
+        k_m1.metric("Toplam Borç", f"{_tr_fmt(tb, 2)} TL")
+        k_m2.metric("Toplam Alacak", f"{_tr_fmt(ta, 2)} TL")
+        k_m3.metric("Borç - Alacak Farkı", f"{_tr_fmt(fark_tutar, 2)} TL")
+
         detay_goster = secili_kayit[[
             "Yevmiye_No", "Satir_No", "Tarih", "Hesap_Kodu", "Hesap_Adi",
             "Cari_veya_Taraf", "Borc", "Alacak", "Aciklama"
         ]].copy()
+
+        toplam_satir = pd.DataFrame([{
+            "Yevmiye_No": aktif_no,
+            "Satir_No": "",
+            "Tarih": "",
+            "Hesap_Kodu": "",
+            "Hesap_Adi": "TOPLAM",
+            "Cari_veya_Taraf": "",
+            "Borc": tb,
+            "Alacak": ta,
+            "Aciklama": f"Fark: {_tr_fmt(fark_tutar, 2)} TL",
+        }])
+        tablo_ve_toplam = pd.concat([detay_goster, toplam_satir], ignore_index=True)
+
         st.dataframe(
-            _format_df_ondalik(detay_goster, num_cols={"Borc", "Alacak"}, decimals=2),
+            _format_df_ondalik(tablo_ve_toplam, num_cols={"Borc", "Alacak"}, decimals=2),
             use_container_width=True,
         )
         st.session_state.sorgu_kayitlari.append(detay_goster)
